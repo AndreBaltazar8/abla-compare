@@ -1,4 +1,4 @@
-import github("AndreBaltazar8/abla-web")
+import github("AndreBaltazar8/abla-web/basic")
 import "abla/http/event"
 import "abla/io"
 import "abla/memory"
