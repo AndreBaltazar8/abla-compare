@@ -292,6 +292,7 @@ start_server() {
     local command=("$executable" "$port") environment=(ABLA_COMPARE_SCENARIO="$handler")
     case $name in
     abla) command+=("$handler") ;;
+    c) command+=("$workers") ;;
     go) environment+=(GOMAXPROCS="$workers") ;;
     rust) environment+=(TOKIO_WORKER_THREADS="$workers") ;;
     zig) command+=("$zig_event" "$zig_handlers") ;;
@@ -443,11 +444,11 @@ machine_metadata() {
     oha=$(find_oha)
     jq -n --arg platform "$(uname -s)-$(uname -r)-$(uname -m)" --arg cpu "$cpu_model" \
         --argjson logical "$logical" --arg shell "bash ${BASH_VERSION}" \
-        --arg go "$(tool_version go version)" --arg rust "$(tool_version rustc --version)" \
+        --arg cc "$(tool_version cc --version)" --arg go "$(tool_version go version)" --arg rust "$(tool_version rustc --version)" \
         --arg cargo "$(tool_version cargo --version)" --arg zig "$(tool_version "$zig" version)" \
         --arg oha "$(tool_version "$oha" --version)" --arg compiler "$compiler" \
         --arg abla "$(tool_version "$compiler" --version)" \
-        '{platform: $platform, cpu: $cpu, logical_cpus: $logical, shell: $shell, go: $go,
+        '{platform: $platform, cpu: $cpu, logical_cpus: $logical, shell: $shell, cc: $cc, go: $go,
           rust: $rust, cargo: $cargo, zig: $zig, oha: $oha, abla_compiler: $compiler,
           abla_version: $abla}'
 }

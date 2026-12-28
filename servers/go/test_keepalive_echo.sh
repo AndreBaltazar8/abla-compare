@@ -2,7 +2,7 @@
 # Exact body echo on persistent HTTP/1.1 connections, through the harness
 # preflight: two byte-exact responses, status 200 and the right content type on
 # one keep-alive connection. Fails (exit 1) when a server truncates or closes.
-#   servers/go/test_keepalive_echo.sh BINARY [--server abla|go|rust|zig] [--server-cpu N] [--port N]
+#   servers/go/test_keepalive_echo.sh BINARY [--server abla|c|go|rust|zig] [--server-cpu N] [--port N]
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/../../tools/harness.sh"
@@ -20,7 +20,7 @@ while (($# > 0)); do
     shift
 done
 [[ -n $binary ]] || { echo "usage: $0 BINARY [--server NAME] [--server-cpu N] [--port N]" >&2; exit 2; }
-in_array "$server" abla go rust zig || { echo "--server must be abla, go, rust or zig" >&2; exit 2; }
+in_array "$server" abla c go rust zig || { echo "--server must be abla, c, go, rust or zig" >&2; exit 2; }
 binary=$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")
 
 prepare_payloads

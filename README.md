@@ -1,7 +1,7 @@
-# Abla, Go, Rust, and Zig HTTP comparison
+# Abla, C, Go, Rust, and Zig HTTP comparison
 
 This repository measures the same routed HTTP/1.1 workloads implemented with
-Abla Web, Go `net/http`, Rust Axum, and Zig `httpz`. The scenario matrix includes:
+Abla Web, plain C, Go `net/http`, Rust Axum, and Zig `httpz`. The scenario matrix includes:
 
 ```text
 plaintext   GET  /plaintext
@@ -40,7 +40,7 @@ it pins the server to isolated physical CPUs and the load generator to the
 remaining CPUs.
 
 ```sh
-nix-shell -I nixpkgs=https://github.com/NixOS/nixpkgs/archive/6510408d147d8c5e6d76043e899e9251756f6a75.tar.gz -p oha zig jq curl --run ./benchmark.sh
+nix-shell --run ./benchmark.sh
 ```
 
 Raw results are written to `results/latest.json` (ignored by Git). Useful knobs:
@@ -88,7 +88,7 @@ assigning it a throughput result; candidate and Zig failures still abort.
   Earlier results without this field do not record that setting and may
   include client-scheduling delay; do not compare their tail-latency numbers
   directly with corrected runs.
-- Release builds are used: Abla's production optimization pipeline, stripped Go,
+- Release builds are used: Abla's production optimization pipeline, C `-O3`, stripped Go,
   Rust `--release` with thin LTO, and Zig `ReleaseFast`.
 - The Zig server uses the pure-Zig, nonblocking
   [`httpz`](https://github.com/karlseguin/http.zig) HTTP/1.1 server, pinned by
@@ -96,6 +96,9 @@ assigning it a throughput result; candidate and Zig failures still abort.
   threads in the default single-CPU run, plus its waiting coordinator thread;
   all inherit the same server affinity. This is a single-CPU comparison, not a
   claim that every implementation uses one OS thread.
+- The C server uses only libc: one epoll loop per worker thread, a general
+  request parser, router and typed JSON decoder, and no benchmark shortcuts. It
+  shows what a small hand-written server reaches, without the features of a framework.
 - The Abla service calls `memorySetLimit(memoryLimit())`, which selects its
   managed collector and automatic memory-pressure safe points. Abla otherwise
   strips the collector for short-lived programs that do not use the memory API.
@@ -109,8 +112,8 @@ assigning it a throughput result; candidate and Zig failures still abort.
   and unread connection tail that must survive the request.
 - The default result is single-CPU throughput. `--workers N` starts N independent
   Abla event loops on the same port with Linux `SO_REUSEPORT`, sets Go
-  `GOMAXPROCS=N` and Tokio's worker count to N, and gives Zig at most N active
-  event-plus-handler workers when N is at least two. Go, Rust, and Zig use one
+  `GOMAXPROCS=N`, C's thread count and Tokio's worker count to N, and gives Zig at most N active
+  event-plus-handler workers when N is at least two. C, Go, Rust, and Zig use one
   process and worker threads on the same N-CPU affinity set.
   `--pin-abla-workers` optionally binds each Abla process to one selected CPU;
   result metadata records whether the processes shared the set or were pinned.
@@ -121,7 +124,7 @@ assigning it a throughput result; candidate and Zig failures still abort.
   before treating small differences as meaningful.
 - `query-32-named` uses named lookup in every implementation. The compact
   `json-nested` payload also uses JSON field names everywhere: Abla selects its
-  canonical-order streaming reader, while Go, Rust, and Zig use typed schema
+  canonical-order streaming reader, while C, Go, Rust, and Zig use typed schema
   decoders. The fixed field order is part of that benchmark contract; this is
   not a claim that the Abla handler accepts arbitrarily reordered JSON.
 - JSON stress cases retain that schema and field order, varying only payload
@@ -132,6 +135,7 @@ assigning it a throughput result; candidate and Zig failures still abort.
 ## Layout
 
 - `servers/abla`: Abla Web and the Abla event HTTP server
+- `servers/c`: plain C on epoll, one file with no dependencies
 - `servers/go`: Go standard-library HTTP server
 - `servers/rust`: Axum on Tokio
 - `servers/zig`: httpz with routed handlers and authentication middleware

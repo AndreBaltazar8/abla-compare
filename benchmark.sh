@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build, validate, and benchmark the equivalent HTTP servers.
 #
-# Needs jq, curl, taskset and oha; see README.md. Run it from anywhere:
-#   nix-shell -p oha zig jq curl --run './benchmark.sh --scenario plaintext'
+# Needs jq, curl, taskset and oha; see README.md. From the repository root:
+#   nix-shell --run './benchmark.sh --scenario plaintext'
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/tools/harness.sh"
@@ -11,7 +11,7 @@ usage() {
     cat <<'EOF'
 usage: benchmark.sh [--build-only | --skip-build] [--port N] [--connections N]
        [--warmup SECONDS] [--duration SECONDS] [--repetitions N]
-       [--server all|abla|go|rust|zig] [--scenario all|NAME] [--workers N]
+       [--server all|abla|c|go|rust|zig] [--scenario all|NAME] [--workers N]
        [--pin-abla-workers] [--zig-event-workers N] [--zig-handler-threads N]
        [--server-cpus LIST] [--client-cpus LIST] [--output FILE]
 EOF
@@ -33,6 +33,7 @@ build_servers() {
     [[ -e $compiler ]] || die "Abla compiler not found at $compiler; set ABLAC to override"
     zig=$(find_zig)
     run_logged "$compiler" build --project "$ROOT" --offline --no-cache -o "$BUILD/abla-server"
+    run_logged cc -std=c11 -O3 -Wall -Wextra -pthread -o "$BUILD/c-server" "$ROOT/servers/c/main.c"
     (cd "$ROOT/servers/go" && run_logged go build -trimpath '-ldflags=-s -w' -o "$BUILD/go-server" .)
     (cd "$ROOT/servers/rust" && run_logged cargo build --release --locked)
     cp "$ROOT/servers/rust/target/release/abla-compare-rust" "$BUILD/rust-server"
@@ -83,13 +84,13 @@ main() {
     done
     [[ -n $zig_event ]] && positive --zig-event-workers "$zig_event"
     [[ -n $zig_handlers ]] && positive --zig-handler-threads "$zig_handlers"
-    in_array "$server" all abla go rust zig || { echo "--server must be all, abla, go, rust or zig" >&2; exit 2; }
+    in_array "$server" all abla c go rust zig || { echo "--server must be all, abla, c, go, rust or zig" >&2; exit 2; }
     [[ $scenario == all ]] || in_array "$scenario" "${SCENARIO_ORDER[@]}" ||
         { echo "unknown scenario: $scenario" >&2; exit 2; }
 
     ((skip_build)) || build_servers
     ((build_only)) && return 0
-    local servers=(abla go rust zig)
+    local servers=(abla c go rust zig)
     [[ $server != all ]] && servers=("$server")
     for name in "${servers[@]}"; do
         [[ -e $BUILD/$name-server ]] || die "missing $BUILD/$name-server; run without --skip-build"
@@ -149,18 +150,19 @@ benchmark() {
             repetitions: $repetitions,
             abla_process_workers: $workers,
             abla_worker_affinity: $pin,
+            c_epoll_threads: $workers,
             go_gomaxprocs: $workers,
             rust_tokio_worker_threads: $workers,
-            go_rust_zig_worker_model: "one process; threads inherit server affinity",
+            c_go_rust_zig_worker_model: "one process; threads inherit server affinity",
             zig_http_server: "httpz dce2cb07f1cd9beca6146869e1eec48025cf9f6f",
             zig_event_workers: $zev,
             zig_handler_threads_per_event_worker: $zht,
             zig_active_worker_threads: ($zev * (1 + $zht)),
-            parameters_16_access_model: "Abla and Zig use positional path/query values; Go uses named path/query access; Rust uses positional path and named query access",
+            parameters_16_access_model: "Abla and Zig use positional path/query values; C uses positional path and named query access; Go uses named path/query access; Rust uses positional path and named query access",
             headers_32_access_model: "all implementations use header names",
             route_fanout_1024_access_model: "1,024 literal decoys followed by one literal target in every router",
             query_32_named_access_model: "all implementations parse 32 query fields and retrieve eight by name",
-            json_nested_access_model: "all implementations match schema fields by name; Abla uses its canonical-order streaming reader and encoder, while Go, Rust, and Zig use typed schema decoders and serializers; the fixed compact payload order is part of this benchmark scenario",
+            json_nested_access_model: "all implementations match schema fields by name; Abla uses its canonical-order streaming reader and encoder, C decodes typed structs with fields in any order, and Go, Rust, and Zig use typed schema decoders and serializers; the fixed compact payload order is part of this benchmark scenario",
             server_cpus: ($scpus // []),
             client_cpus: ($ccpus // []),
             oha_worker_threads: $ccount
